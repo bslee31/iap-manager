@@ -1,3 +1,4 @@
+import type { BackupResult, ProjectBackupPreview } from './project-backup.types'
 import { contextBridge, ipcRenderer } from 'electron'
 
 const api = {
@@ -12,6 +13,19 @@ const api = {
   restoreProject: (id: string) => ipcRenderer.invoke('project:restore', id),
   deleteProject: (id: string) => ipcRenderer.invoke('project:delete', id),
   reorderProjects: (orderedIds: string[]) => ipcRenderer.invoke('project:reorder', orderedIds),
+
+  // Encrypted project backups (separate from IAP product import/export).
+  exportProjectBackup: (
+    projectId: string,
+    password: string
+  ): Promise<BackupResult<boolean | null>> =>
+    ipcRenderer.invoke('project:backup-export', projectId, password),
+  previewProjectBackup: (password: string): Promise<BackupResult<ProjectBackupPreview | null>> =>
+    ipcRenderer.invoke('project:backup-preview', password),
+  importProjectBackup: (token: string): Promise<BackupResult<{ id: string; name: string }>> =>
+    ipcRenderer.invoke('project:backup-import', token),
+  cancelProjectBackup: (): Promise<BackupResult<null>> =>
+    ipcRenderer.invoke('project:backup-cancel'),
 
   // Credentials
   getCredentials: (projectId: string) => ipcRenderer.invoke('credential:get', projectId),

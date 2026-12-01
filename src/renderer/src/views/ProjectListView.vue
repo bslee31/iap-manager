@@ -5,11 +5,17 @@ import { useRouter } from 'vue-router'
 import { ref, inject, watch, computed, onMounted, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import draggable from 'vuedraggable'
+import ProjectBackupDialog from '../components/project/ProjectBackupDialog.vue'
 
 const { t, locale } = useI18n()
 const store = useProjectStore()
 const notify = useNotificationStore()
 const router = useRouter()
+
+const backupDialog = ref<{
+  mode: 'export' | 'import'
+  project?: { id: string; name: string }
+} | null>(null)
 
 const showForm = ref(false)
 const showArchived = ref(false)
@@ -120,12 +126,20 @@ function onDragEnd() {
 
     <div class="mb-6 flex items-center justify-between">
       <h2 class="text-2xl font-bold text-gray-100">{{ t('project.list.title') }}</h2>
-      <button
-        class="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white transition-colors hover:bg-blue-700"
-        @click="openCreateForm"
-      >
-        + {{ t('project.create') }}
-      </button>
+      <div class="flex gap-3">
+        <button
+          class="border-divider rounded-lg border px-4 py-2 text-sm text-gray-300 hover:bg-blue-600/15"
+          @click="backupDialog = { mode: 'import' }"
+        >
+          {{ t('backup.importTitle') }}
+        </button>
+        <button
+          class="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white transition-colors hover:bg-blue-700"
+          @click="openCreateForm"
+        >
+          + {{ t('project.create') }}
+        </button>
+      </div>
     </div>
 
     <!-- Load failure: shown instead of letting an empty list imply "no projects" -->
@@ -144,6 +158,14 @@ function onDragEnd() {
         {{ t('common.reload') }}
       </button>
     </div>
+
+    <ProjectBackupDialog
+      v-if="backupDialog"
+      :mode="backupDialog.mode"
+      :project="backupDialog.project"
+      @close="backupDialog = null"
+      @imported="reload"
+    />
 
     <!-- Project Form Modal -->
     <div v-if="showForm" class="fixed inset-0 z-40 flex items-center justify-center bg-black/60">
@@ -243,6 +265,12 @@ function onDragEnd() {
           </div>
           <div class="flex shrink-0 gap-1" @click.stop>
             <button
+              class="rounded-md px-2 py-1 text-xs text-gray-400 hover:bg-blue-600/15 hover:text-blue-400"
+              @click="backupDialog = { mode: 'export', project }"
+            >
+              {{ t('backup.exportTitle') }}
+            </button>
+            <button
               class="rounded-md p-1.5 text-gray-500 transition-colors hover:bg-blue-600/15 hover:text-blue-400"
               :title="t('common.edit')"
               @click="openEditForm(project)"
@@ -315,6 +343,12 @@ function onDragEnd() {
             {{ t('project.archive.archivedAt', { date: formatArchivedAt(project.archived_at) }) }}
           </p>
           <div class="flex shrink-0 gap-1">
+            <button
+              class="rounded-md px-2 py-1 text-xs text-gray-400 hover:bg-blue-600/15 hover:text-blue-400"
+              @click="backupDialog = { mode: 'export', project }"
+            >
+              {{ t('backup.exportTitle') }}
+            </button>
             <button
               class="rounded-md px-2 py-1 text-xs text-gray-400 transition-colors hover:bg-blue-600/15 hover:text-blue-400"
               @click="restore(project)"

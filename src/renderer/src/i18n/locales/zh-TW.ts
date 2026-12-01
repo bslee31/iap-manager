@@ -8,6 +8,33 @@
 // generated I18nMessages type catches missing keys at compile time.
 
 const zhTW = {
+  backup: {
+    exportTitle: '匯出專案備份',
+    importTitle: '匯入專案備份',
+    scope: '包含專案設定與 Apple／Google 金鑰，不包含 IAP 商品資料。匯入後請重新同步商品。',
+    passwordHint: '忘記密碼無法還原；持有備份與密碼的人可使用其中的金鑰。請將密碼與備份分開保管。',
+    password: '備份密碼',
+    exportPasswordRules: '至少 12 個字元，包含至少一個英文大寫字母（A–Z）及一個數字（0–9）。',
+    importPasswordRules: '請輸入匯出時設定的密碼；舊備份不受新增的大寫字母與數字規則限制。',
+    passwordComplexity: '密碼必須包含至少一個英文大寫字母（A–Z）及一個數字（0–9）。',
+    confirmPassword: '再次輸入密碼',
+    passwordInvalid: '密碼至少需要 12 個字元，且不可超過 1,024 位元組。',
+    passwordMismatch: '兩次輸入的密碼不一致。',
+    saveFile: '選擇位置並匯出',
+    selectFile: '選擇備份並預覽',
+    confirmImport: '確認建立新專案',
+    preview: '匯入內容確認',
+    appleKey: 'Apple 私鑰',
+    googleKey: 'Google 服務帳戶金鑰',
+    included: '已包含',
+    absent: '未包含',
+    newProjectHint:
+      '將建立新專案，不覆蓋既有資料；名稱重複時會加上「匯入副本」。請於 5 分鐘內確認。',
+    working: '正在處理，請稍候…',
+    exported: '專案加密備份已匯出',
+    imported: '已匯入專案「{name}」，請重新同步商品。',
+    failed: '專案備份作業失敗，請重新操作。'
+  },
   app: {
     title: 'IAP 管理工具'
   },

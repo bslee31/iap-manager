@@ -71,6 +71,17 @@ Avoids repetitive operations in the consoles (e.g. deactivating products one by 
 - Permanent deletion is only reachable from the "archived" section under the list, and it removes the project's stored Apple / Google credentials along with it
 - Tab state preserved when switching projects
 
+### Encrypted project backups (portable between computers)
+
+- Select **匯出專案備份** on a project, enter and confirm a password of at least 12 characters containing at least one uppercase English letter (A–Z) and one digit (0–9), then save the `.iap-project` file. Archived projects can also be exported.
+- Includes one project's name, description, Apple settings and `.p8` private key, Google package name and complete service-account JSON, default language and base region. **IAP products and local caches are excluded**; sync them again after restoring.
+- On another computer, install a version that supports the backup format, select **匯入專案備份**, enter the same password and choose the file. Existing backups remain importable with their original passwords, even if they do not meet the new uppercase/digit rules. Review the summary and confirm within five minutes.
+- Import always creates a new ID. Duplicate names receive an “匯入副本” suffix; existing projects are never overwritten. Archived source projects are imported as active projects.
+- Credentials are password-encrypted in the backup and re-encrypted using the destination computer's OS keychain on import. Secure OS storage must be available; Linux `basic_text` is rejected.
+- **Lost passwords cannot be recovered.** Use a hard-to-guess password and store it separately. Anyone with the backup and password can restore or extract its credentials; the feature does not prevent authorized recipients from extracting keys.
+
+Format v1 uses scrypt (N=131072, r=8, p=1) to derive a 256-bit key and AES-256-GCM with a fresh 32-byte salt, 12-byte nonce and 16-byte authentication tag. The header is authenticated too. Files are limited to 1 MiB plus the header and tag. Passwords are not stored; plaintext credentials are neither returned through backup IPC nor written to backup temporary files. Failed imports roll back the database and remove the new credential file. Abrupt process termination after writing credentials can leave an unreferenced encrypted credential file.
+
 ## Tech Stack
 
 - Electron + electron-vite

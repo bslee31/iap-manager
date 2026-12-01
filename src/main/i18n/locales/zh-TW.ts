@@ -6,6 +6,21 @@
 // Group by source feature: credentials / project / apple / google.
 
 const zhTW = {
+  backup: {
+    exportTitle: '匯出專案備份',
+    importTitle: '匯入專案備份',
+    error: {
+      invalid: '密碼錯誤，或備份檔案已損毀／格式不正確。',
+      version: '此備份版本尚未支援，請使用支援此版本的應用程式。',
+      password: '密碼至少需要 12 個字元，且不可超過 1,024 位元組。',
+      passwordComplexity: '密碼必須包含至少一個英文大寫字母（A–Z）及一個數字（0–9）。',
+      storage: '系統安全金鑰儲存無法使用，請先解鎖或啟用系統鑰匙圈。',
+      missing: '找不到專案或已儲存的憑證，請檢查專案設定後再匯出。',
+      expired: '匯入預覽已失效，請重新選擇備份並輸入密碼。',
+      busy: '另一項專案備份作業正在處理，請稍後再試。',
+      failed: '專案備份作業失敗，請確認檔案存取權限與可用空間後重試。'
+    }
+  },
   credentials: {
     encryptionUnavailable: '系統加密功能不可用',
     apple: {
