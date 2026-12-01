@@ -23,6 +23,19 @@ import type { BackupResult, ProjectBackupPreview } from '../../preload/project-b
 const PREVIEW_LIFETIME = 5 * 60 * 1000
 const filters = [{ name: 'IAP Manager 專案備份', extensions: ['iap-project'] }]
 
+function buildProjectBackupFileName(projectName: string): string {
+  // Limit to 60 Unicode code points (at most 240 UTF-8 bytes), leaving room
+  // for the extension on macOS and Windows. Never interpret names as paths.
+  let name = [...projectName.replace(/[<>:"/\\|?*\p{Cc}]/gu, '_')]
+    .slice(0, 60)
+    .join('')
+    .trim()
+    .replace(/^[. ]+|[. ]+$/g, '')
+  if (!name) name = 'project'
+  if (/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(name)) name = `_${name}`
+  return `${name}.iap-project`
+}
+
 export function registerProjectBackupHandlers(): void {
   const sessions = new WeakMap<
     WebContents,
@@ -97,11 +110,10 @@ export function registerProjectBackupHandlers(): void {
   register('project:backup-export', async (_event, window, active, id, password) => {
     validateExportPassword(password)
     const payload = collectProjectBackup(id as string)
-    // The filename deliberately contains no project or credential metadata.
     const { dialog } = await import('electron')
     const result = await dialog.showSaveDialog(window, {
       title: t('backup.exportTitle'),
-      defaultPath: 'project.iap-project',
+      defaultPath: buildProjectBackupFileName(payload.project.name),
       filters
     })
     if (result.canceled || !result.filePath) return null

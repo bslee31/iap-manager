@@ -73,7 +73,7 @@ Avoids repetitive operations in the consoles (e.g. deactivating products one by 
 
 ### Encrypted project backups (portable between computers)
 
-- Select **匯出專案備份** on a project, enter and confirm a password of at least 12 characters containing at least one uppercase English letter (A–Z) and one digit (0–9), then save the `.iap-project` file. Archived projects can also be exported.
+- Select **匯出專案備份** on a project, enter and confirm a password of at least 12 characters containing at least one uppercase English letter (A–Z) and one digit (0–9), then save the file, which defaults to `project-name.iap-project` (invalid filename characters are replaced automatically). Archived projects can also be exported.
 - Includes one project's name, description, Apple settings and `.p8` private key, Google package name and complete service-account JSON, default language and base region. **IAP products and local caches are excluded**; sync them again after restoring.
 - On another computer, install a version that supports the backup format, select **匯入專案備份**, enter the same password and choose the file. Existing backups remain importable with their original passwords, even if they do not meet the new uppercase/digit rules. Review the summary and confirm within five minutes.
 - Import always creates a new ID. Duplicate names receive an “匯入副本” suffix; existing projects are never overwritten. Archived source projects are imported as active projects.
