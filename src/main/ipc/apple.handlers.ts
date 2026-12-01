@@ -36,15 +36,15 @@ import { t } from '../i18n'
 // The cached count drives the list's Availability column and its filters, and a
 // full sync doesn't refresh it — so every path that changes availability has to
 // write it back. The count is known exactly, so this costs no Apple calls.
-function persistTerritoryCount(iapIds: string[], territoryCount: number): void {
+function persistTerritoryCount(projectId: string, iapIds: string[], territoryCount: number): void {
   if (iapIds.length === 0) return
   const db = getDatabase()
   const stmt = db.prepare(
-    'UPDATE apple_products SET territory_count = ?, available = ? WHERE id = ?'
+    'UPDATE apple_products SET territory_count = ?, available = ? WHERE id = ? AND project_id = ?'
   )
   const persist = db.transaction((ids: string[]) => {
     for (const id of ids) {
-      stmt.run(territoryCount, territoryCount > 0 ? 1 : 0, id)
+      stmt.run(territoryCount, territoryCount > 0 ? 1 : 0, id, projectId)
     }
   })
   persist(iapIds)
@@ -66,7 +66,7 @@ export function registerAppleHandlers(): void {
       const upsert = db.prepare(
         `INSERT INTO apple_products (id, project_id, product_id, reference_name, product_type, state, available, territory_count, sort_order, synced_at)
          VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
+         ON CONFLICT(project_id, id) DO UPDATE SET
            product_id = excluded.product_id,
            reference_name = excluded.reference_name,
            product_type = excluded.product_type,
@@ -156,11 +156,9 @@ export function registerAppleHandlers(): void {
 
       // Update DB
       const db = getDatabase()
-      db.prepare('UPDATE apple_products SET territory_count = ?, available = ? WHERE id = ?').run(
-        territoryCount,
-        territoryCount > 0 ? 1 : 0,
-        iapId
-      )
+      db.prepare(
+        'UPDATE apple_products SET territory_count = ?, available = ? WHERE id = ? AND project_id = ?'
+      ).run(territoryCount, territoryCount > 0 ? 1 : 0, iapId, projectId)
 
       return { success: true, data: { territoryCount } }
     } catch (e) {
@@ -191,10 +189,9 @@ export function registerAppleHandlers(): void {
         // Sync local cache
         const newRefName = product.attributes.referenceName || product.attributes.name
         const db = getDatabase()
-        db.prepare('UPDATE apple_products SET reference_name = ? WHERE id = ?').run(
-          newRefName,
-          iapId
-        )
+        db.prepare(
+          'UPDATE apple_products SET reference_name = ? WHERE id = ? AND project_id = ?'
+        ).run(newRefName, iapId, projectId)
         return { success: true, data: { referenceName: newRefName } }
       } catch (e) {
         return { success: false, error: sanitizeError(e) }
@@ -211,7 +208,7 @@ export function registerAppleHandlers(): void {
       try {
         const territoryIds = activate ? await fetchAllTerritoryIds(projectId) : []
         const result = await batchSetAvailability(projectId, iapIds, territoryIds, activate)
-        persistTerritoryCount(result.success, territoryIds.length)
+        persistTerritoryCount(projectId, result.success, territoryIds.length)
         return { success: true, data: result }
       } catch (e) {
         return { success: false, error: sanitizeError(e) }
@@ -236,7 +233,7 @@ export function registerAppleHandlers(): void {
           availableInNewTerritories
         )
 
-        persistTerritoryCount(result.success, territoryIds.length)
+        persistTerritoryCount(projectId, result.success, territoryIds.length)
         return { success: true, data: result }
       } catch (e) {
         return { success: false, error: sanitizeError(e) }
@@ -271,11 +268,9 @@ export function registerAppleHandlers(): void {
         await updateIapAvailability(projectId, iapId, territoryIds, availableInNewTerritories)
         // Update DB
         const db = getDatabase()
-        db.prepare('UPDATE apple_products SET territory_count = ?, available = ? WHERE id = ?').run(
-          territoryIds.length,
-          territoryIds.length > 0 ? 1 : 0,
-          iapId
-        )
+        db.prepare(
+          'UPDATE apple_products SET territory_count = ?, available = ? WHERE id = ? AND project_id = ?'
+        ).run(territoryIds.length, territoryIds.length > 0 ? 1 : 0, iapId, projectId)
         return { success: true }
       } catch (e) {
         return { success: false, error: sanitizeError(e) }
@@ -413,11 +408,9 @@ export function registerAppleHandlers(): void {
       const data = await getIapAllTerritoryPrices(projectId, iapId)
       if (data.basePrice) {
         const db = getDatabase()
-        db.prepare('UPDATE apple_products SET base_price = ?, base_currency = ? WHERE id = ?').run(
-          data.basePrice,
-          data.baseCurrency,
-          iapId
-        )
+        db.prepare(
+          'UPDATE apple_products SET base_price = ?, base_currency = ? WHERE id = ? AND project_id = ?'
+        ).run(data.basePrice, data.baseCurrency, iapId, projectId)
       }
       return { success: true, data: { basePrice: data.basePrice, baseCurrency: data.baseCurrency } }
     } catch (e) {
@@ -434,8 +427,8 @@ export function registerAppleHandlers(): void {
         if (data.basePrice) {
           const db = getDatabase()
           db.prepare(
-            'UPDATE apple_products SET base_price = ?, base_currency = ? WHERE id = ?'
-          ).run(data.basePrice, data.baseCurrency, iapId)
+            'UPDATE apple_products SET base_price = ?, base_currency = ? WHERE id = ? AND project_id = ?'
+          ).run(data.basePrice, data.baseCurrency, iapId, projectId)
         }
         return { success: true, data }
       } catch (e) {
@@ -537,7 +530,7 @@ export function registerAppleHandlers(): void {
              id, project_id, product_id, reference_name, product_type, state,
              available, territory_count, base_price, base_currency, sort_order, synced_at
            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET
+           ON CONFLICT(project_id, id) DO UPDATE SET
              product_id = excluded.product_id,
              reference_name = excluded.reference_name,
              product_type = excluded.product_type,

@@ -11,7 +11,8 @@ const zhTW = {
   backup: {
     exportTitle: '匯出專案備份',
     importTitle: '匯入專案備份',
-    scope: '包含專案設定與 Apple／Google 金鑰，不包含 IAP 商品資料。匯入後請重新同步商品。',
+    scope:
+      '包含選定專案的設定、Apple／Google 金鑰與本機資料庫中的商品快取。匯入後可直接查看備份時的商品列表。',
     passwordHint: '忘記密碼無法還原；持有備份與密碼的人可使用其中的金鑰。請將密碼與備份分開保管。',
     password: '備份密碼',
     exportPasswordRules: '至少 12 個字元，包含至少一個英文大寫字母（A–Z）及一個數字（0–9）。',
@@ -28,11 +29,15 @@ const zhTW = {
     googleKey: 'Google 服務帳戶金鑰',
     included: '已包含',
     absent: '未包含',
+    appleProducts: 'Apple 商品快取：{count} 筆',
+    googleProducts: 'Google 商品快取：{count} 筆',
+    cacheHint: '還原的是備份當時的本機快取，不會更動商店上的商品；需要最新資料時請重新整理。',
+    legacyCacheHint: '此為舊版備份，未包含商品快取。匯入後請重新整理商品。',
     newProjectHint:
       '將建立新專案，不覆蓋既有資料；名稱重複時會加上「匯入副本」。請於 5 分鐘內確認。',
     working: '正在處理，請稍候…',
     exported: '專案加密備份已匯出',
-    imported: '已匯入專案「{name}」，請重新同步商品。',
+    imported: '已匯入專案「{name}」。',
     failed: '專案備份作業失敗，請重新操作。'
   },
   app: {

@@ -97,7 +97,10 @@ describe('project backup IPC boundaries', () => {
       name: 'Test',
       appleAppId: '123',
       hasAppleKey: true,
-      hasGoogleKey: true
+      hasGoogleKey: true,
+      includesProductCache: false,
+      appleProductCount: 0,
+      googleProductCount: 0
     })
     expect(mocks.restore).not.toHaveBeenCalled()
     expect((await invoke('import', other, summary.token)).success).toBe(false)
@@ -105,6 +108,21 @@ describe('project backup IPC boundaries', () => {
     expect((await invoke('import', owner, summary.token)).success).toBe(true)
     expect(mocks.restore).toHaveBeenCalledExactlyOnceWith(payload)
     expect((await invoke('import', owner, summary.token)).success).toBe(false)
+  })
+  it('previews cache counts without returning cached rows or credentials', async () => {
+    mocks.decrypt.mockResolvedValue({
+      ...payload,
+      version: 2,
+      products: { apple: [{ private: secret }], google: [{ private: secret }, { private: secret }] }
+    })
+    const summary = await preview(event())
+    expect(summary).toMatchObject({
+      includesProductCache: true,
+      appleProductCount: 1,
+      googleProductCount: 2
+    })
+    expect(summary).not.toHaveProperty('products')
+    expect(JSON.stringify(summary)).not.toContain(secret)
   })
   it('expires decrypted previews and clears them on cancel and navigation', async () => {
     vi.useFakeTimers()

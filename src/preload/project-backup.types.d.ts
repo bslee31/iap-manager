@@ -7,4 +7,7 @@ export interface ProjectBackupPreview {
   googlePackageName: string | null
   hasAppleKey: boolean
   hasGoogleKey: boolean
+  includesProductCache: boolean
+  appleProductCount: number
+  googleProductCount: number
 }

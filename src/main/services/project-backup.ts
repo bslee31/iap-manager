@@ -1,4 +1,5 @@
 import { safeStorage } from 'electron'
+import { collectProductCache, restoreProductCache } from './project-backup-cache'
 import { randomUUID } from 'node:crypto'
 import { open, rename, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -35,7 +36,8 @@ export function collectProjectBackup(projectId: string): BackupPayload {
   if ((project.has_apple && !credentials.apple) || (project.has_google && !credentials.google))
     throw new BackupError('missing')
   return validatePayload({
-    version: 1,
+    version: 2,
+    products: collectProductCache(getDatabase(), project.id),
     project: { name: project.name, description: project.description },
     credentials,
     settings: {
@@ -81,6 +83,7 @@ export function restoreProjectBackup(input: BackupPayload): { id: string; name: 
         data.settings.googleDefaultLanguage,
         data.settings.googleBaseRegion
       )
+      if (data.version === 2) restoreProductCache(db, id, data.products)
     })()
     return { id, name }
   } catch {
@@ -99,14 +102,14 @@ export async function readBackupFile(path: string): Promise<Buffer> {
     const stat = await file.stat()
     if (!stat.isFile() || stat.size > MAX_BACKUP_BYTES) throw new BackupError('invalid')
     // Bound the read even if another process grows the file after stat().
-    const buffer = Buffer.alloc(MAX_BACKUP_BYTES + 1)
+    const buffer = Buffer.alloc(stat.size + 1)
     let length = 0
     while (length < buffer.length) {
       const { bytesRead } = await file.read(buffer, length, buffer.length - length, null)
       if (!bytesRead) break
       length += bytesRead
     }
-    if (length > MAX_BACKUP_BYTES) throw new BackupError('invalid')
+    if (length > stat.size) throw new BackupError('invalid')
     return buffer.subarray(0, length)
   } finally {
     await file.close()

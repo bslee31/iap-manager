@@ -158,7 +158,10 @@ export function registerProjectBackupHandlers(): void {
         appleAppId: payload.credentials.apple?.appId ?? null,
         googlePackageName: payload.credentials.google?.packageName ?? null,
         hasAppleKey: !!payload.credentials.apple?.privateKey,
-        hasGoogleKey: !!payload.credentials.google?.serviceAccountJson
+        hasGoogleKey: !!payload.credentials.google?.serviceAccountJson,
+        includesProductCache: payload.version === 2,
+        appleProductCount: payload.version === 2 ? payload.products.apple.length : 0,
+        googleProductCount: payload.version === 2 ? payload.products.google.length : 0
       }
     }
   )

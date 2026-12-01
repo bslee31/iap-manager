@@ -122,7 +122,7 @@ afterEach(() => {
 })
 
 describe('project backup persistence', () => {
-  it('exports on A and restores on B with new IDs and destination credentials, excluding cached products', async () => {
+  it('exports on A and restores on B with new IDs and destination credentials, including only the selected project caches', async () => {
     const source = createProject(payload.project as { name: string; description: string })
     saveCredentials(source.id, payload.credentials)
     setGoogleBaseRegion(source.id, 'TW')
@@ -133,7 +133,60 @@ describe('project backup persistence', () => {
     getDatabase()
       .prepare('INSERT INTO google_products (id, project_id) VALUES (?, ?)')
       .run('cached-google', source.id)
-    const archive = await encryptBackup(collectProjectBackup(source.id), 'A-strong-test-password1')
+    getDatabase()
+      .prepare(
+        'UPDATE apple_products SET product_id = ?, reference_name = ?, product_type = ?, state = ?, synced_at = ?, available = ?, territory_count = ?, sort_order = ?, base_price = ?, base_currency = ? WHERE project_id = ?'
+      )
+      .run(
+        'coins',
+        'Apple cache',
+        'CONSUMABLE',
+        'APPROVED',
+        '2026-12-01T00:00:00Z',
+        1,
+        5,
+        3,
+        '30',
+        'TWD',
+        source.id
+      )
+    getDatabase()
+      .prepare(
+        'UPDATE google_products SET product_id = ?, name = ?, description = ?, status = ?, synced_at = ?, sort_order = ?, purchase_option_id = ?, purchase_option_count = ?, active_purchase_option_count = ?, base_price = ?, base_currency = ? WHERE project_id = ?'
+      )
+      .run(
+        'coins',
+        'Google cache',
+        'Cached description',
+        'ACTIVE',
+        '2026-12-01T00:00:00Z',
+        2,
+        'buy',
+        2,
+        1,
+        '30',
+        'TWD',
+        source.id
+      )
+    const sourceApple = getDatabase()
+      .prepare('SELECT * FROM apple_products WHERE project_id = ?')
+      .get(source.id) as Record<string, unknown>
+    const sourceGoogle = getDatabase()
+      .prepare('SELECT * FROM google_products WHERE project_id = ?')
+      .get(source.id) as Record<string, unknown>
+    const other = createProject({ name: 'Not included' })
+    getDatabase()
+      .prepare('INSERT INTO apple_products (id, project_id) VALUES (?, ?)')
+      .run('other-apple', other.id)
+    getDatabase()
+      .prepare('INSERT INTO google_products (id, project_id) VALUES (?, ?)')
+      .run('other-google', other.id)
+    const collected = collectProjectBackup(source.id)
+    expect(collected).toMatchObject({
+      version: 2,
+      products: { apple: [{ id: 'cached-apple' }], google: [{ id: 'cached-google' }] }
+    })
+    const archive = await encryptBackup(collected, 'A-strong-test-password1')
     const originalFile = readFileSync(
       join(state.home, '.iap-manager', 'credentials', `${source.id}.enc`)
     )
@@ -158,10 +211,14 @@ describe('project backup persistence', () => {
       has_google: 1,
       archived_at: null
     })
-    for (const table of ['apple_products', 'google_products'])
-      expect(getDatabase().prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()).toMatchObject({
-        n: 0
-      })
+    // Simulate restarting the destination app before reading its restored caches.
+    closeDatabase()
+    expect(getDatabase().prepare('SELECT * FROM apple_products').all()).toEqual([
+      { ...sourceApple, project_id: imported.id }
+    ])
+    expect(getDatabase().prepare('SELECT * FROM google_products').all()).toEqual([
+      { ...sourceGoogle, project_id: imported.id }
+    ])
     const again = restoreProjectBackup(payload)
     expect(again.name).toBe('Example（匯入副本 2）')
     expect(again.id).not.toBe(imported.id)
@@ -178,6 +235,56 @@ describe('project backup persistence', () => {
     expect(readdirSync(join(state.home, '.iap-manager', 'credentials'))).toEqual([
       `${existing.id}.enc`
     ])
+  })
+  it('imports the same backup twice on the source computer without losing any project cache', async () => {
+    const source = createProject({ name: 'Same project' })
+    getDatabase()
+      .prepare('INSERT INTO apple_products (id, project_id) VALUES (?, ?)')
+      .run('shared', source.id)
+    getDatabase()
+      .prepare('INSERT INTO google_products (id, project_id) VALUES (?, ?)')
+      .run('shared', source.id)
+    const original = collectProjectBackup(source.id)
+    const archive = await encryptBackup(original, 'A-strong-test-password1')
+    const restored = await decryptBackup(archive, 'A-strong-test-password1')
+    const first = restoreProjectBackup(restored)
+    const second = restoreProjectBackup(restored)
+    closeDatabase()
+    for (const id of [source.id, first.id, second.id]) {
+      const actual = collectProjectBackup(id)
+      expect(actual.version).toBe(2)
+      if (actual.version !== 2 || original.version !== 2) throw new Error('Expected v2 cache')
+      expect(actual.products).toEqual(original.products)
+    }
+  })
+  it('rolls back project, both caches and credentials if restoring the Google cache fails', () => {
+    const source = createProject({ name: 'Keep' })
+    saveCredentials(source.id, {})
+    getDatabase()
+      .prepare('INSERT INTO apple_products (id, project_id) VALUES (?, ?)')
+      .run('apple', source.id)
+    getDatabase()
+      .prepare('INSERT INTO google_products (id, project_id) VALUES (?, ?)')
+      .run('google', source.id)
+    const original = collectProjectBackup(source.id)
+    getDatabase().exec(
+      "CREATE TRIGGER fail_google_import BEFORE INSERT ON google_products BEGIN SELECT RAISE(ABORT, 'restore failure'); END"
+    )
+    expect(() => restoreProjectBackup(original)).toThrow('failed')
+    expect(findAllProjects().map((p) => p.id)).toEqual([source.id])
+    for (const table of ['apple_products', 'google_products'])
+      expect(getDatabase().prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()).toMatchObject({
+        n: 1
+      })
+    expect(readdirSync(join(state.home, '.iap-manager', 'credentials'))).toEqual([
+      `${source.id}.enc`
+    ])
+    expect(collectProjectBackup(source.id)).toEqual(original)
+  })
+  it('restores legacy backups with empty caches', () => {
+    const imported = restoreProjectBackup(payload)
+    const exported = collectProjectBackup(imported.id)
+    expect(exported).toMatchObject({ version: 2, products: { apple: [], google: [] } })
   })
   it('does not create a project when keychain encryption fails', () => {
     state.fail = true

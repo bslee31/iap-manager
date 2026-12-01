@@ -65,7 +65,7 @@ describe('portable encrypted backup', () => {
   }, 15000)
   it('rejects unsupported versions, oversized and non-backup files before expensive decryption', async () => {
     const file = await encryptBackup(payload, password)
-    file[8] = 2
+    file[8] = 3
     await expect(decryptBackup(file, password)).rejects.toMatchObject({ code: 'version' })
     for (const invalid of [
       Buffer.from('{}'),
@@ -119,6 +119,63 @@ describe('portable encrypted backup', () => {
     expect(clean).not.toHaveProperty('id')
     expect(clean).not.toHaveProperty('products')
     expect(validatePayload({ ...payload, credentials: {} }).credentials).toEqual({})
+  })
+  it('encrypts v2 cache data and authenticates the version header', async () => {
+    const apple = {
+      id: 'cached',
+      product_id: 'coins',
+      reference_name: 'Cache-only name',
+      product_type: 'CONSUMABLE',
+      state: 'APPROVED',
+      synced_at: null,
+      available: 1,
+      territory_count: 2,
+      sort_order: 0,
+      base_price: '30',
+      base_currency: 'TWD'
+    }
+    const v2: BackupPayload = { ...payload, version: 2, products: { apple: [apple], google: [] } }
+    const archive = await encryptBackup(v2, password)
+    expect(archive[8]).toBe(2)
+    expect(archive.includes(Buffer.from(apple.reference_name))).toBe(false)
+    expect(await decryptBackup(archive, password)).toEqual(v2)
+    archive[8] = 1
+    await expect(decryptBackup(archive, password)).rejects.toMatchObject({ code: 'invalid' })
+  })
+  it('rejects malformed, duplicate and oversized v2 cache collections and ignores foreign project IDs', () => {
+    const apple = {
+      id: 'cached',
+      product_id: 'coins',
+      reference_name: 'Cache',
+      product_type: 'CONSUMABLE',
+      state: 'APPROVED',
+      synced_at: null,
+      available: 1,
+      territory_count: 2,
+      sort_order: 0,
+      base_price: '30',
+      base_currency: 'TWD'
+    }
+    const v2 = { ...payload, version: 2, products: { apple: [apple], google: [] } }
+    for (const products of [
+      null,
+      {},
+      { apple: [apple, apple], google: [] },
+      { apple: [{ ...apple, sort_order: -1 }], google: [] },
+      { apple: [{ ...apple, available: 2 }], google: [] },
+      { apple: Array(100001).fill(apple), google: [] },
+      { apple: [], google: [{ id: 'missing-fields' }] }
+    ]) {
+      expect(() => validatePayload({ ...v2, products })).toThrow('invalid')
+    }
+    const validated = validatePayload({
+      ...v2,
+      products: {
+        apple: [{ ...apple, project_id: 'victim', sql: 'DROP TABLE projects' }],
+        google: []
+      }
+    })
+    expect(validated).toEqual(v2)
   })
   it('rejects malformed payloads and never surfaces JSON parser contents', () => {
     const malformed: unknown[] = [

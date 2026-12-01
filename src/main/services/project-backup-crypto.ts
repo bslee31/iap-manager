@@ -1,12 +1,13 @@
 import { createCipheriv, createDecipheriv, randomBytes, scrypt } from 'node:crypto'
 import type { ProjectCredentials } from './credential-store'
+import { validateProductCache, type ProjectProductCache } from './project-backup-cache'
 
-// Version 1 fixes the KDF parameters; the file cannot request arbitrary work.
+// Versions 1 and 2 fix the same KDF parameters; files cannot request arbitrary work.
 // Layout: magic(8), version(1), salt(32), nonce(12), tag(16), ciphertext.
 const MAGIC = Buffer.from('IAPBACK!')
 const HEADER_BYTES = 53
 const TAG_BYTES = 16
-export const MAX_BACKUP_BYTES = 1024 * 1024 + HEADER_BYTES + TAG_BYTES
+export const MAX_BACKUP_BYTES = 32 * 1024 * 1024 + HEADER_BYTES + TAG_BYTES
 export const BACKUP_PASSWORD_MIN = 12
 
 export class BackupError extends Error {
@@ -26,12 +27,13 @@ export class BackupError extends Error {
   }
 }
 
-export interface BackupPayload {
-  version: 1
+interface BackupBase {
   project: { name: string; description: string | null }
   credentials: ProjectCredentials
   settings: { googleDefaultLanguage: string | null; googleBaseRegion: string | null }
 }
+export type BackupPayload = BackupBase &
+  ({ version: 1 } | { version: 2; products: ProjectProductCache })
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BackupError('invalid')
@@ -46,11 +48,11 @@ function nullable(value: unknown, max: number): string | null {
   return value === null ? null : string(value, max)
 }
 
-// Rebuild from an allowlist: no IDs, paths, product data or arbitrary properties
-// from an archive can reach persistence.
+// Rebuild from an allowlist: no project IDs, paths or arbitrary properties
+// from an archive can control persistence.
 export function validatePayload(value: unknown): BackupPayload {
   const root = record(value)
-  if (root.version !== 1) throw new BackupError('version')
+  if (root.version !== 1 && root.version !== 2) throw new BackupError('version')
   const project = record(root.project)
   const credentials = record(root.credentials)
   const settings = record(root.settings)
@@ -79,14 +81,19 @@ export function validatePayload(value: unknown): BackupPayload {
     }
     clean.google = { packageName: string(google.packageName ?? '', 1024), serviceAccountJson }
   }
-  return {
-    version: 1,
+  const base: BackupBase = {
     project: { name, description: nullable(project.description, 65536) },
     credentials: clean,
     settings: {
       googleDefaultLanguage: nullable(settings.googleDefaultLanguage, 128),
       googleBaseRegion: nullable(settings.googleBaseRegion, 128)
     }
+  }
+  if (root.version === 1) return { ...base, version: 1 }
+  try {
+    return { ...base, version: 2, products: validateProductCache(root.products) }
+  } catch {
+    throw new BackupError('invalid')
   }
 }
 
@@ -126,14 +133,20 @@ function deriveKey(password: string, salt: Buffer): Promise<Buffer> {
 
 export async function encryptBackup(payload: BackupPayload, password: string): Promise<Buffer> {
   validateExportPassword(password)
-  const plain = Buffer.from(JSON.stringify(validatePayload(payload)), 'utf8')
+  const data = validatePayload(payload)
+  const plain = Buffer.from(JSON.stringify(data), 'utf8')
   if (plain.length > MAX_BACKUP_BYTES - HEADER_BYTES - TAG_BYTES) {
     plain.fill(0)
     throw new BackupError('invalid')
   }
   let key: Buffer | undefined
   try {
-    const header = Buffer.concat([MAGIC, Buffer.from([1]), randomBytes(32), randomBytes(12)])
+    const header = Buffer.concat([
+      MAGIC,
+      Buffer.from([data.version]),
+      randomBytes(32),
+      randomBytes(12)
+    ])
     key = await deriveKey(password, header.subarray(9, 41))
     const cipher = createCipheriv('aes-256-gcm', key, header.subarray(41, 53))
     cipher.setAAD(header)
@@ -153,7 +166,7 @@ export async function decryptBackup(file: Buffer, password: string): Promise<Bac
     !file.subarray(0, 8).equals(MAGIC)
   )
     throw new BackupError('invalid')
-  if (file[8] !== 1) throw new BackupError('version')
+  if (file[8] !== 1 && file[8] !== 2) throw new BackupError('version')
   const key = await deriveKey(password, file.subarray(9, 41))
   let partial: Buffer | undefined
   let plain: Buffer | undefined
@@ -163,7 +176,9 @@ export async function decryptBackup(file: Buffer, password: string): Promise<Bac
     decipher.setAuthTag(file.subarray(HEADER_BYTES, HEADER_BYTES + TAG_BYTES))
     partial = decipher.update(file.subarray(HEADER_BYTES + TAG_BYTES))
     plain = Buffer.concat([partial, decipher.final()])
-    return validatePayload(JSON.parse(plain.toString('utf8')))
+    const payload = validatePayload(JSON.parse(plain.toString('utf8')))
+    if (payload.version !== file[8]) throw new BackupError('invalid')
+    return payload
   } catch {
     // Never return parser / crypto errors: they can contain credential contents.
     throw new BackupError('invalid')

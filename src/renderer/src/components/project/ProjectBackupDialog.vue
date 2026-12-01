@@ -172,6 +172,16 @@ async function submit() {
               t(preview.hasGoogleKey ? 'backup.included' : 'backup.absent')
             }}
           </p>
+          <template v-if="preview.includesProductCache">
+            <p class="text-sm">
+              {{ t('backup.appleProducts', { count: preview.appleProductCount }) }}
+            </p>
+            <p class="text-sm">
+              {{ t('backup.googleProducts', { count: preview.googleProductCount }) }}
+            </p>
+            <p class="text-sm text-gray-400">{{ t('backup.cacheHint') }}</p>
+          </template>
+          <p v-else class="text-sm text-amber-200">{{ t('backup.legacyCacheHint') }}</p>
           <p class="text-sm text-blue-300">{{ t('backup.newProjectHint') }}</p>
         </section>
         <p v-if="error" role="alert" class="text-sm text-red-400">{{ error }}</p>

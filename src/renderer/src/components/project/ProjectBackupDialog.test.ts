@@ -103,7 +103,10 @@ describe('project backup dialog', () => {
         appleAppId: '123',
         googlePackageName: null,
         hasAppleKey: true,
-        hasGoogleKey: false
+        hasGoogleKey: false,
+        includesProductCache: true,
+        appleProductCount: 30,
+        googleProductCount: 17
       }
     })
     api.importProjectBackup.mockResolvedValue({
@@ -116,11 +119,34 @@ describe('project backup dialog', () => {
     expect(api.previewProjectBackup).toHaveBeenCalledExactlyOnceWith('strong-test-password')
     expect(api.importProjectBackup).not.toHaveBeenCalled()
     expect(document.querySelector('section')?.textContent).toContain('Imported')
+    expect(document.querySelector('section')?.textContent).toContain('Apple 商品快取：30 筆')
+    expect(document.querySelector('section')?.textContent).toContain('Google 商品快取：17 筆')
     expect(document.querySelector('input[type=password]')).toBeNull()
     await submit()
     expect(api.importProjectBackup).toHaveBeenCalledExactlyOnceWith('opaque-token')
     expect(imported).toHaveBeenCalledOnce()
     expect(close).toHaveBeenCalledOnce()
+  })
+  it('explains when an older backup has no product cache', async () => {
+    api.previewProjectBackup.mockResolvedValue({
+      success: true,
+      data: {
+        token: 'legacy',
+        name: 'Legacy',
+        description: null,
+        appleAppId: null,
+        googlePackageName: null,
+        hasAppleKey: false,
+        hasGoogleKey: false,
+        includesProductCache: false,
+        appleProductCount: 0,
+        googleProductCount: 0
+      }
+    })
+    mount('import')
+    await input('backup-password', 'legacy-test-password')
+    await submit()
+    expect(document.querySelector('section')?.textContent).toContain('舊版備份，未包含商品快取')
   })
   it('shows errors, allows retry, and clears the pending session when closed', async () => {
     api.previewProjectBackup.mockResolvedValue({ success: false, error: '密碼錯誤' })
